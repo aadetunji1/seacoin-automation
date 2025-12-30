@@ -45,7 +45,6 @@ pipeline {
         sh '''
           set -e
           sudo -n rsync -a --delete app_src/ "${DEPLOY_DIR}/"
-          sudo -n chown -R jenkins:jenkins "${DEPLOY_DIR}"
           ls -la "${DEPLOY_DIR}" | head
         '''
       }
@@ -67,7 +66,7 @@ pipeline {
         sh '''
           set -e
           sudo -n systemctl daemon-reload
-          sudo -n systemctl restart ${SERVICE}
+          sudo -n /usr/bin/systemctl restart ${SERVICE}
           sudo -n systemctl reload nginx
           sudo -n systemctl status ${SERVICE} | head -n 30
         '''
@@ -91,7 +90,7 @@ pipeline {
     failure {
       sh '''
         echo "---- Service logs (last 80 lines) ----"
-        sudo -n journalctl -u seacoin-api.service -n 80 || true
+        journalctl -u seacoin-api.service -n 80 || true
 
         echo "---- Nginx error log (last 80 lines) ----"
         sudo -n tail -n 80 /var/log/nginx/error.log || true
