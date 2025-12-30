@@ -23,7 +23,6 @@ pipeline {
           echo "Running as: $(whoami)"
           git --version
           rsync --version | head -n 1
-          sudo -n true
           sudo -n systemctl status ${SERVICE} --no-pager > /dev/null
         '''
       }
