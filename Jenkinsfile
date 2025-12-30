@@ -52,11 +52,19 @@ pipeline {
 
     stage('Install Python Dependencies') {
       steps {
-        sh '''
+       sh '''
           set -e
-          test -f "${DEPLOY_DIR}/backend-api/requirements.txt"
-          "${PIP}" install --upgrade pip setuptools wheel
-          "${PIP}" install -r "${DEPLOY_DIR}/backend-api/requirements.txt"
+
+          VENV_DIR="${DEPLOY_DIR}/venv"
+
+            if [ ! -x "${VENV_DIR}/bin/python" ]; then
+              echo "Virtualenv not found. Creating it..."
+              python3 -m venv "${VENV_DIR}"
+            fi
+
+            "${VENV_DIR}/bin/pip" install --upgrade pip setuptools wheel
+            "${VENV_DIR}/bin/pip" install -r "${DEPLOY_DIR}/backend-api/requirements.txt"
+
         '''
       }
     }
