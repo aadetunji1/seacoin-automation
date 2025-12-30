@@ -23,7 +23,7 @@ pipeline {
           echo "Running as: $(whoami)"
           git --version
           rsync --version | head -n 1
-          sudo -n systemctl status ${SERVICE} --no-pager > /dev/null
+          sudo -n systemctl status ${SERVICE} > /dev/null
         '''
       }
     }
@@ -69,7 +69,7 @@ pipeline {
           sudo -n systemctl daemon-reload
           sudo -n systemctl restart ${SERVICE}
           sudo -n systemctl reload nginx
-          sudo -n systemctl status ${SERVICE} --no-pager -l | head -n 30
+          sudo -n systemctl status ${SERVICE} | head -n 30
         '''
       }
     }
@@ -91,7 +91,7 @@ pipeline {
     failure {
       sh '''
         echo "---- Service logs (last 80 lines) ----"
-        sudo -n journalctl -u seacoin-api.service -n 80 --no-pager || true
+        sudo -n journalctl -u seacoin-api.service -n 80 || true
 
         echo "---- Nginx error log (last 80 lines) ----"
         sudo -n tail -n 80 /var/log/nginx/error.log || true
