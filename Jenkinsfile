@@ -1,19 +1,102 @@
 pipeline {
   agent any
 
+  options {
+    timestamps()
+    disableConcurrentBuilds()
+  }
+
+  environment {
+    APP_REPO   = 'https://github.com/techbleat/fruits-veg_market.git'
+    APP_BRANCH = 'mini-project'
+    DEPLOY_DIR = '/opt/seacoin-app'
+    PIP        = '/opt/seacoin-app/venv/bin/pip'
+    SERVICE    = 'seacoin-api.service'
+    PUBLIC_API = 'https://seacoin.duckdns.org/api/products'
+  }
+
   stages {
-    stage('Checkout') {
+    stage('Preflight') {
       steps {
-        checkout scm
+        sh '''
+          set -e
+          echo "Running as: $(whoami)"
+          git --version
+          rsync --version | head -n 1
+          sudo -n true
+          sudo -n systemctl status ${SERVICE} --no-pager > /dev/null
+        '''
       }
     }
 
-    stage('Sanity') {
+    stage('Checkout App Repo') {
       steps {
-        sh 'echo "Jenkins is running and repo checkout works"'
-        sh 'pwd'
-        sh 'ls -la'
+        sh '''
+          set -e
+          rm -rf app_src
+          git clone --depth 1 --branch "${APP_BRANCH}" "${APP_REPO}" app_src
+          cd app_src
+          git log -1 --oneline
+        '''
       }
+    }
+
+    stage('Sync to /opt/seacoin-app') {
+      steps {
+        sh '''
+          set -e
+          sudo -n rsync -a --delete app_src/ "${DEPLOY_DIR}/"
+          sudo -n chown -R jenkins:jenkins "${DEPLOY_DIR}"
+          ls -la "${DEPLOY_DIR}" | head
+        '''
+      }
+    }
+
+    stage('Install Python Dependencies') {
+      steps {
+        sh '''
+          set -e
+          test -f "${DEPLOY_DIR}/backend-api/requirements.txt"
+          "${PIP}" install --upgrade pip setuptools wheel
+          "${PIP}" install -r "${DEPLOY_DIR}/backend-api/requirements.txt"
+        '''
+      }
+    }
+
+    stage('Restart Backend + Reload Nginx') {
+      steps {
+        sh '''
+          set -e
+          sudo -n systemctl daemon-reload
+          sudo -n systemctl restart ${SERVICE}
+          sudo -n systemctl reload nginx
+          sudo -n systemctl status ${SERVICE} --no-pager -l | head -n 30
+        '''
+      }
+    }
+
+    stage('Smoke Test') {
+      steps {
+        sh '''
+          set -e
+          echo "Testing public API: ${PUBLIC_API}"
+          curl -fsS "${PUBLIC_API}" | head -c 200
+          echo
+          echo "Smoke test passed."
+        '''
+      }
+    }
+  }
+
+  post {
+    failure {
+      sh '''
+        echo "---- Service logs (last 80 lines) ----"
+        sudo -n journalctl -u seacoin-api.service -n 80 --no-pager || true
+
+        echo "---- Nginx error log (last 80 lines) ----"
+        sudo -n tail -n 80 /var/log/nginx/error.log || true
+      '''
     }
   }
 }
